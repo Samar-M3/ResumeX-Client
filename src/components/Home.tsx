@@ -87,15 +87,18 @@ function Home() {
         {/* CTA Buttons */}
         <div className="flex flex-wrap justify-center items-center gap-4 mt-8 sm:mt-10">
           <Link
-            to="/signup"
+            to="/analyzer"
             className="inline-flex items-center gap-2 text-base sm:text-lg font-semibold bg-indigo-600 hover:bg-indigo-700 text-white px-7 py-3.5 rounded-full shadow-lg shadow-indigo-600/25 hover:shadow-indigo-600/35 hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 group"
           >
             <span>Upload Resume</span>
             <FiArrowRight className="size-5 group-hover:translate-x-1 transition-transform" />
           </Link>
-          <button className="text-base sm:text-lg border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 text-slate-700 px-8 py-3.5 rounded-full font-semibold shadow-xs hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200 cursor-pointer">
+          <Link
+            to="/analyzer?demo=true"
+            className="text-base sm:text-lg border border-slate-300 hover:border-slate-400 bg-white hover:bg-slate-50 text-slate-700 px-8 py-3.5 rounded-full font-semibold shadow-xs hover:-translate-y-0.5 active:translate-y-0 transition-all duration-200"
+          >
             Try Demo
-          </button>
+          </Link>
         </div>
 
         {/* Micro highlights */}
