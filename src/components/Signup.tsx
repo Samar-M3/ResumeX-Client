@@ -8,7 +8,7 @@ import {
   FiAlertCircle,
 } from "react-icons/fi";
 import { API_BASE_URL } from "../lib/api";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/auth-context";
 
 function Signup() {
   const [form, setForm] = useState({
@@ -66,11 +66,12 @@ function Signup() {
 
       setSession(data.user, data.token);
       navigate("/analyzer");
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Signup failed.";
       setError(
-        err.message === "Failed to fetch"
+        msg === "Failed to fetch"
           ? "Cannot connect to the server. Make sure the backend is running."
-          : err.message
+          : msg
       );
     } finally {
       setLoading(false);

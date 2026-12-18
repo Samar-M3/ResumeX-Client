@@ -206,10 +206,13 @@ function Home() {
                 </p>
               </div>
 
-              <div className="mt-6 pt-4 border-t border-slate-100 flex items-center text-xs font-semibold text-indigo-600 group-hover:gap-1.5 transition-all">
+              <Link
+                to="/features"
+                className="mt-6 pt-4 border-t border-slate-100 flex items-center text-xs font-semibold text-indigo-600 group-hover:gap-1.5 transition-all"
+              >
                 <span>Learn more</span>
                 <span className="text-sm">→</span>
-              </div>
+              </Link>
             </div>
           ))}
         </div>

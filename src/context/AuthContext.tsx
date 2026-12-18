@@ -1,21 +1,5 @@
-import { createContext, useContext, useState, type ReactNode } from "react";
-
-export interface User {
-  _id?: string;
-  id?: string;
-  username: string;
-  email: string;
-}
-
-interface AuthContextValue {
-  user: User | null;
-  token: string | null;
-  isAuthenticated: boolean;
-  setSession: (user: User, token: string) => void;
-  logout: () => void;
-}
-
-const AuthContext = createContext<AuthContextValue | undefined>(undefined);
+import { useState, type ReactNode } from "react";
+import { AuthContext, type User } from "./auth-context";
 
 const STORAGE_USER_KEY = "resumex_user";
 const STORAGE_TOKEN_KEY = "resumex_token";
@@ -61,12 +45,4 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       {children}
     </AuthContext.Provider>
   );
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return ctx;
 }
