@@ -1,4 +1,10 @@
-import { useState, useEffect, type ChangeEvent, type FormEvent } from "react";
+import {
+  useState,
+  useEffect,
+  useCallback,
+  type ChangeEvent,
+  type FormEvent,
+} from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import {
   FiUploadCloud,
@@ -12,7 +18,7 @@ import {
   FiX,
 } from "react-icons/fi";
 import { API_BASE_URL, getAuthHeaders } from "../lib/api";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/auth-context";
 
 interface Breakdown {
   keywords: number;
@@ -79,12 +85,17 @@ const SAMPLE_JD = `We are looking for a Software Engineer with strong TypeScript
 
 function Analyzer() {
   const [searchParams] = useSearchParams();
+  const isDemo = searchParams.get("demo") === "true";
   const { token, isAuthenticated } = useAuth();
 
   const [file, setFile] = useState<File | null>(null);
-  const [resumeText, setResumeText] = useState("");
+  const [resumeText, setResumeText] = useState(() =>
+    isDemo ? SAMPLE_RESUME : ""
+  );
   const [targetRole, setTargetRole] = useState("Software Engineer");
-  const [jobDescription, setJobDescription] = useState("");
+  const [jobDescription, setJobDescription] = useState(() =>
+    isDemo ? SAMPLE_JD : ""
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<{
@@ -94,7 +105,7 @@ function Analyzer() {
   } | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
 
-  const fetchHistory = async () => {
+  const fetchHistory = useCallback(async () => {
     if (!token) return;
     try {
       const res = await fetch(`${API_BASE_URL}/resumes/history`, {
@@ -107,14 +118,27 @@ function Analyzer() {
     } catch {
       // Ignore history fetch errors
     }
-  };
+  }, [token]);
 
   useEffect(() => {
-    if (isAuthenticated) {
-      fetchHistory();
-    } else {
-      setHistory([]);
-    }
+    if (!isAuthenticated || !token) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(`${API_BASE_URL}/resumes/history`, {
+          headers: getAuthHeaders(token),
+        });
+        const data = await res.json();
+        if (!cancelled && res.ok && data.success) {
+          setHistory(data.history || []);
+        }
+      } catch {
+        // Ignore history fetch errors
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [isAuthenticated, token]);
 
   const runAnalysis = async (
@@ -176,13 +200,14 @@ function Analyzer() {
       });
 
       if (isAuthenticated) {
-        fetchHistory();
+        void fetchHistory();
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : "Analysis failed.";
       setError(
-        err.message === "Failed to fetch"
+        msg === "Failed to fetch"
           ? "Cannot connect to the backend server on port 5000."
-          : err.message
+          : msg
       );
     } finally {
       setLoading(false);
@@ -190,14 +215,38 @@ function Analyzer() {
   };
 
   useEffect(() => {
-    if (searchParams.get("demo") === "true") {
-      setFile(null);
-      setResumeText(SAMPLE_RESUME);
-      setTargetRole("Software Engineer");
-      setJobDescription(SAMPLE_JD);
-      runAnalysis(SAMPLE_RESUME, "Software Engineer", SAMPLE_JD, null);
-    }
-  }, [searchParams]);
+    if (!isDemo) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const response = await fetch(`${API_BASE_URL}/resumes/analyze`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...getAuthHeaders(token),
+          },
+          body: JSON.stringify({
+            resumeText: SAMPLE_RESUME,
+            targetRole: "Software Engineer",
+            jobDescription: SAMPLE_JD,
+          }),
+        });
+        const data = await response.json();
+        if (!cancelled && response.ok && data.success) {
+          setResult({
+            fileName: data.fileName,
+            targetRole: data.targetRole,
+            analysis: data.analysis,
+          });
+        }
+      } catch {
+        // Ignore auto-demo network error on initial load
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [isDemo, token]);
 
   const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const selected = e.target.files?.[0];

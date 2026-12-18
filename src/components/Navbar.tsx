@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { FiMenu, FiX, FiLogOut, FiUser } from "react-icons/fi";
 import Logo from "../assets/logooo.png";
-import { useAuth } from "../context/AuthContext";
+import { useAuth } from "../context/auth-context";
 
 function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
