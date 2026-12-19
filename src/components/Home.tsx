@@ -27,6 +27,7 @@ function Home() {
       icon: <HiOutlineSparkles className="size-6 text-purple-600" />,
       badgeBg: "bg-purple-50",
     },
+    
     {
       name: "Job Matching",
       caption:
