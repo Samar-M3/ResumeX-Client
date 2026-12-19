@@ -3,6 +3,7 @@ import {
   useEffect,
   useCallback,
   type ChangeEvent,
+  type DragEvent,
   type FormEvent,
 } from "react";
 import { useSearchParams, Link } from "react-router-dom";
@@ -16,6 +17,10 @@ import {
   FiTrendingUp,
   FiArrowRight,
   FiX,
+  FiCopy,
+  FiCheck,
+  FiDownload,
+  FiTrash2,
 } from "react-icons/fi";
 import { API_BASE_URL, getAuthHeaders } from "../lib/api";
 import { useAuth } from "../context/auth-context";
@@ -104,6 +109,8 @@ function Analyzer() {
     analysis: AnalysisData;
   } | null>(null);
   const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [isDragging, setIsDragging] = useState(false);
+  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
 
   const fetchHistory = useCallback(async () => {
     if (!token) return;
@@ -256,6 +263,97 @@ function Analyzer() {
     }
   };
 
+  const handleDragOver = (e: DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  const handleDragLeave = (e: DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+  };
+
+  const handleDrop = (e: DragEvent<HTMLLabelElement>) => {
+    e.preventDefault();
+    setIsDragging(false);
+    const dropped = e.dataTransfer.files?.[0];
+    if (!dropped) return;
+    const lower = dropped.name.toLowerCase();
+    if (![".txt", ".md", ".pdf"].some((ext) => lower.endsWith(ext))) {
+      setError("Unsupported file type. Please upload a .txt, .md, or .pdf file.");
+      return;
+    }
+    setFile(dropped);
+    setError("");
+  };
+
+  const handleCopyRewrite = async (text: string, idx: number) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedIdx(idx);
+      setTimeout(() => setCopiedIdx(null), 1800);
+    } catch {
+      // Ignore clipboard errors in restricted contexts
+    }
+  };
+
+  const handleDownloadReport = () => {
+    if (!result) return;
+    const { fileName, targetRole: role, analysis } = result;
+    const lines = [
+      `# ResumeX ATS Report — ${fileName}`,
+      `Target Role: ${role}`,
+      `ATS Score: ${analysis.atsScore}/100`,
+      "",
+      `## Summary`,
+      analysis.summary,
+      "",
+      `## Breakdown`,
+      `- Keywords: ${analysis.breakdown.keywords}%`,
+      `- Formatting: ${analysis.breakdown.formatting}%`,
+      `- Impact: ${analysis.breakdown.impact}%`,
+      `- Completeness: ${analysis.breakdown.completeness}%`,
+      "",
+      `## Matched Keywords`,
+      analysis.matchedKeywords.join(", ") || "None",
+      "",
+      `## Missing Keywords`,
+      analysis.missingKeywords.join(", ") || "None",
+      "",
+      `## Recommendations`,
+      ...analysis.recommendations.map((r) => `- ${r}`),
+      "",
+      `## Smart Bullet Rewrites`,
+      ...analysis.rewrites.flatMap((rw, i) => [
+        `### Rewrite ${i + 1}`,
+        `- Original: ${rw.original}`,
+        `- Improved: ${rw.improved}`,
+      ]),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `resumex-report-${role.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.md`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleDeleteHistory = async (id: string) => {
+    if (!token) return;
+    try {
+      const res = await fetch(`${API_BASE_URL}/resumes/history/${id}`, {
+        method: "DELETE",
+        headers: getAuthHeaders(token),
+      });
+      if (res.ok) {
+        setHistory((prev) => prev.filter((item) => item._id !== id));
+      }
+    } catch {
+      // Ignore delete error
+    }
+  };
+
   const handleLoadSample = () => {
     setFile(null);
     setResumeText(SAMPLE_RESUME);
@@ -339,7 +437,16 @@ function Analyzer() {
               <label className="block text-xs font-semibold text-slate-700 uppercase tracking-wider mb-1.5">
                 Upload Resume (.txt, .md, .pdf)
               </label>
-              <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-200 hover:border-indigo-400 rounded-2xl p-5 bg-slate-50/60 hover:bg-indigo-50/30 transition-colors cursor-pointer text-center">
+              <label
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                className={`flex flex-col items-center justify-center border-2 border-dashed rounded-2xl p-5 transition-colors cursor-pointer text-center ${
+                  isDragging
+                    ? "border-indigo-500 bg-indigo-50/70"
+                    : "border-slate-200 hover:border-indigo-400 bg-slate-50/60 hover:bg-indigo-50/30"
+                }`}
+              >
                 <FiUploadCloud className="size-7 text-indigo-500 mb-2" />
                 {file ? (
                   <div className="flex items-center gap-2 text-sm font-semibold text-indigo-700">
@@ -449,11 +556,22 @@ function Analyzer() {
                         {result.fileName}
                       </h2>
                     </div>
-                    <span className="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
-                      {result.analysis.engine === "openai"
-                        ? "GPT-4o Engine"
-                        : "ATS Heuristic Engine"}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                        {result.analysis.engine === "openai"
+                          ? "GPT-4o Engine"
+                          : "ATS Heuristic Engine"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={handleDownloadReport}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 transition-colors cursor-pointer"
+                        title="Download Markdown Report"
+                      >
+                        <FiDownload className="size-3.5" />
+                        <span>Export</span>
+                      </button>
+                    </div>
                   </div>
 
                   <div className="mt-5 flex items-baseline gap-2">
@@ -612,11 +730,31 @@ function Analyzer() {
                             </span>
                             {rw.original}
                           </div>
-                          <div className="p-3.5 bg-indigo-50/50 text-xs sm:text-sm text-slate-800 border-t border-slate-200/70">
-                            <span className="font-bold text-indigo-700 mr-1.5">
-                              Improved:
-                            </span>
-                            {rw.improved}
+                          <div className="p-3.5 bg-indigo-50/50 text-xs sm:text-sm text-slate-800 border-t border-slate-200/70 flex items-start justify-between gap-3">
+                            <div>
+                              <span className="font-bold text-indigo-700 mr-1.5">
+                                Improved:
+                              </span>
+                              {rw.improved}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => handleCopyRewrite(rw.improved, idx)}
+                              className="shrink-0 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-indigo-200 text-indigo-700 hover:bg-indigo-50 text-xs font-semibold transition-colors cursor-pointer"
+                              title="Copy improved bullet"
+                            >
+                              {copiedIdx === idx ? (
+                                <>
+                                  <FiCheck className="size-3.5 text-emerald-600" />
+                                  <span>Copied</span>
+                                </>
+                              ) : (
+                                <>
+                                  <FiCopy className="size-3.5" />
+                                  <span>Copy</span>
+                                </>
+                              )}
+                            </button>
                           </div>
                         </div>
                       ))}
@@ -649,44 +787,57 @@ function Analyzer() {
                 </h3>
                 <div className="space-y-2.5">
                   {history.slice(0, 5).map((item) => (
-                    <button
+                    <div
                       key={item._id}
-                      type="button"
-                      onClick={() =>
-                        setResult({
-                          fileName: item.fileName,
-                          targetRole: item.targetRole,
-                          analysis: {
-                            atsScore: item.atsScore,
-                            breakdown: item.breakdown,
-                            matchedKeywords: item.matchedKeywords,
-                            missingKeywords: item.missingKeywords,
-                            strengths: item.strengths,
-                            recommendations: item.recommendations,
-                            rewrites: item.rewrites,
-                            summary: item.summary,
-                          },
-                        })
-                      }
-                      className="w-full flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 hover:bg-indigo-50/50 border border-slate-100 hover:border-indigo-200 transition-all text-left cursor-pointer"
+                      className="flex items-center gap-2 p-3.5 rounded-2xl bg-slate-50 hover:bg-indigo-50/50 border border-slate-100 hover:border-indigo-200 transition-all"
                     >
-                      <div>
-                        <div className="text-sm font-semibold text-slate-800">
-                          {item.fileName}
-                        </div>
-                        <div className="text-xs text-slate-500">
-                          {item.targetRole} •{" "}
-                          {new Date(item.createdAt).toLocaleDateString()}
-                        </div>
-                      </div>
-                      <span
-                        className={`text-base font-extrabold ${scoreColor(
-                          item.atsScore
-                        )}`}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setResult({
+                            fileName: item.fileName,
+                            targetRole: item.targetRole,
+                            analysis: {
+                              atsScore: item.atsScore,
+                              breakdown: item.breakdown,
+                              matchedKeywords: item.matchedKeywords,
+                              missingKeywords: item.missingKeywords,
+                              strengths: item.strengths,
+                              recommendations: item.recommendations,
+                              rewrites: item.rewrites,
+                              summary: item.summary,
+                            },
+                          })
+                        }
+                        className="flex-1 flex items-center justify-between text-left cursor-pointer"
                       >
-                        {item.atsScore}/100
-                      </span>
-                    </button>
+                        <div>
+                          <div className="text-sm font-semibold text-slate-800">
+                            {item.fileName}
+                          </div>
+                          <div className="text-xs text-slate-500">
+                            {item.targetRole} •{" "}
+                            {new Date(item.createdAt).toLocaleDateString()}
+                          </div>
+                        </div>
+                        <span
+                          className={`text-base font-extrabold ${scoreColor(
+                            item.atsScore
+                          )}`}
+                        >
+                          {item.atsScore}/100
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteHistory(item._id)}
+                        className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                        title="Delete analysis"
+                        aria-label="Delete analysis"
+                      >
+                        <FiTrash2 className="size-4" />
+                      </button>
+                    </div>
                   ))}
                 </div>
               </div>
